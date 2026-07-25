@@ -150,25 +150,6 @@ The two passes mirror the C assembler. The first walks the source computing inst
 
 [selfhost.sh](./selfhost.sh) runs the two longer proofs: the same equality for a program carrying an operand wider than a byte, and then the assembler assembling its own source, which is 69671 interpreter steps and runs for some hours. It reports progress every thousand steps. A run that long is worth being able to interrupt. Given a fourth argument the driver treats it as a state file, writing the current frame and step count there every thousand steps and resuming from it if it already exists, so a run killed by a suspended laptop or a closed terminal continues from its last checkpoint rather than starting over. A fifth argument caps the number of steps, which makes the run splittable into sessions: the driver stops at the cap, saves the state and exits with status 2, and the next invocation carries on. The state is written to a temporary name and renamed into place, so a checkpoint interrupted while being written leaves the previous one intact. The files are removed once the program halts. [selfhost.sh](./selfhost.sh) passes a state file, so running it again after an interruption continues the proof.
 
-## Build Sequence
-
-FFVM is not yet fully implemented. This document describes the design. Stages 0 through 5 are complete and passing [verify.sh](./verify.sh). Stage 6 is in progress.
-
-Stage 0 proves the execution model. A single `aevalsrc` filter computes Fibonacci numbers iteratively using `st()` and `ld()` across audio samples. This confirms that stateful computation across samples is possible, establishes the precision characteristics of the expression evaluator, and identifies the comma-escaping requirement and the `0*(...)` sequencing idiom.
-
-Stage 1 proves the memory model. We generate an initial state PNG with known pixel values. A hand-written filter complex reads specific pixels and writes computed values into an output frame using `geq` expressions. This confirms that pixel-level read-write works correctly and establishes the encoding conventions for the rest of the implementation.
-
-Stage 2 implements the assembler for the arithmetic and stack instruction subset with no control flow. The assembler generates a filter complex that executes a fixed sequence of instructions. Programs that compute and emit a result are runnable at this stage.
-
-Stage 3 adds control flow. The IP register, the jump instructions, and the instruction fetch pipeline are implemented. Programs with loops and conditionals run at this stage. This is where the full interpreter graph is first exercised and where the stored-program model is validated end to end.
-
-Stage 4 adds the heap and the load and store instructions. Programs with dynamic memory access run at this stage.
-
-Stage 5 implements the debug visualization. The green channel annotation, the IP marker, and the probe instruction are implemented. An FFVM execution becomes visually inspectable frame by frame.
-
-Stage 6 is self-hosting. The assembler is rewritten in FFVM assembly. It is assembled by the Stage 5 assembler, producing an FFVM execution that assembles FFVM programs. The output of assembling the assembler source with itself must match the output of assembling it with the C assembler.
-
-
 ## Constraints
 
 FFmpeg's expression evaluator uses double-precision floating point internally. Integer arithmetic is exact for values up to 2^53. Within the 16-bit value range used by FFVM there is no precision loss. Division produces a floating-point result that is truncated to integer on write; this matches the behavior of integer division in the source language.
