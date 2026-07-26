@@ -14,6 +14,8 @@ N='\033[0m'
 [ ! -f ffvm_stage5 ] && make
 [ ! -f ffvm_stage6 ] && make
 [ ! -f ffvm_stage7 ] && make
+[ ! -f ffvm_stage8 ] && make
+[ ! -f assembler.ffvm ] && { printf "assembler.ffvm not found\n"; exit 1; }
 
 fprint() {
 	printf "[%s] Test: %-25s Result: %b\n" "$(date '+%Y-%m-%d %H:%M:%S')" "${1}" "${2}"
@@ -411,6 +413,46 @@ ft7c() {
 	}
 }
 
-{ ft0 && ft1 && ft2a && ft2b && ft2c && ft2d && ft2e && ft2f && ft2g && ft3a && ft3b && ft3c && ft3d && ft3e && ft4a && ft4b && ft4c && ft4d && ft4e && ft5a && ft5b && ft5c && ft6a && ft6b && ft6c && ft6d && ft7a && ft7b && ft7c; ret="${?}"; } || exit 1
+ft8a() {
+	tsrc=$(mktemp)
+	tout=$(mktemp)
+	printf 'p5jA:Ah' > "${tsrc}"
+	./ffvm_stage8 -r "${tsrc}" "${tout}" > /dev/null 2>&1
+	captured=$(od -An -tx1 "${tout}" | tr -s ' ' | sed 's/^ //;s/ $//')
+	expected="00 01 00 05 00 10 00 04 00 00"
+	rm -f "${tsrc}" "${tout}"
+	[ "${captured}" = "${expected}" ] && {
+		fprint "Stage8 Reference Bytes" "${G}PASSED${N}"
+		return 0
+	} || {
+		fprint "Stage8 Reference Bytes" "${R}FAILED${N}"
+		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
+		return 31
+	}
+}
+
+ft8b() {
+	tsrc=$(mktemp)
+	tref=$(mktemp)
+	tout=$(mktemp)
+	printf 'p5jA:Ah' > "${tsrc}"
+	./ffvm_stage8 -r "${tsrc}" "${tref}" > /dev/null 2>&1
+	./ffvm_stage8 assembler.ffvm "${tsrc}" "${tout}" > /dev/null 2>&1
+	cmp -s "${tref}" "${tout}"
+	rc="${?}"
+	captured=$(od -An -tx1 "${tout}" | tr -s ' ' | sed 's/^ //;s/ $//')
+	expected=$(od -An -tx1 "${tref}" | tr -s ' ' | sed 's/^ //;s/ $//')
+	rm -f "${tsrc}" "${tref}" "${tout}"
+	[ "${rc}" -eq 0 ] && {
+		fprint "Stage8 Selfhost Fixpoint" "${G}PASSED${N}"
+		return 0
+	} || {
+		fprint "Stage8 Selfhost Fixpoint" "${R}FAILED${N}"
+		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
+		return 32
+	}
+}
+
+{ ft0 && ft1 && ft2a && ft2b && ft2c && ft2d && ft2e && ft2f && ft2g && ft3a && ft3b && ft3c && ft3d && ft3e && ft4a && ft4b && ft4c && ft4d && ft4e && ft5a && ft5b && ft5c && ft6a && ft6b && ft6c && ft6d && ft7a && ft7b && ft7c && ft8a && ft8b; ret="${?}"; } || exit 1
 
 [ "${ret}" -eq 0 ] 2>/dev/null || printf "%s\n" "${ret}"
