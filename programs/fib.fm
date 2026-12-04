@@ -1,0 +1,33 @@
+; Copyright (C) 2026 Ivan Gaydardzhiev
+; Licensed under the GPL-3.0-only
+; fib.fm: the first 12 Fibonacci numbers, in decimal, on the output tape
+; r0 = a, r1 = b, r2 = tape index, r3 = numbers left, r9 = number being printed
+push:0, storer:0
+push:1, storer:1
+push:12, storer:3
+next:
+loadr:0, storer:9
+; print r9 in decimal followed by a space, appending to the output tape
+push:255                                  ; sentinel under the digits
+fdl:
+loadr:9, loadr:9, push:10, div, push:10, mul, sub   ; n mod 10
+push:48, add                              ; to ascii
+loadr:9, push:10, div, storer:9           ; n = n / 10
+loadr:9, jnz:fdl
+fpl:
+dup, push:255, eq, jnz:fpe              ; reached the sentinel
+push:7650, loadr:2, add, storex           ; out[r2] = digit
+loadr:2, push:1, add, storer:2
+jmp:fpl
+fpe:
+pop
+push:32, push:7650, loadr:2, add, storex  ; out[r2] = space
+loadr:2, push:1, add, storer:2
+; advance: (a, b) = (b, a + b)
+loadr:0, loadr:1, add
+loadr:1, storer:0
+storer:1
+loadr:3, push:1, sub, dup, storer:3
+jnz:next
+loadr:2, store:15808
+halt

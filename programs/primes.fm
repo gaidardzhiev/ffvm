@@ -1,0 +1,38 @@
+; Copyright (C) 2026 Ivan Gaydardzhiev
+; Licensed under the GPL-3.0-only
+; primes.fm: every prime below 100 by trial division
+; r0 = candidate, r1 = divisor, r2 = tape index, r9 = number being printed
+push:2, storer:0
+outer:
+loadr:0, push:100, lt, jz:done
+push:2, storer:1
+inner:
+loadr:1, loadr:1, mul, loadr:0, gt, jnz:isp     ; d*d > n, so n is prime
+loadr:0, loadr:0, loadr:1, div, loadr:1, mul, sub
+jz:notp                                         ; n mod d == 0
+loadr:1, push:1, add, storer:1
+jmp:inner
+isp:
+loadr:0, storer:9
+; print r9 in decimal followed by a space, appending to the output tape
+push:255                                  ; sentinel under the digits
+qdl:
+loadr:9, loadr:9, push:10, div, push:10, mul, sub   ; n mod 10
+push:48, add                              ; to ascii
+loadr:9, push:10, div, storer:9           ; n = n / 10
+loadr:9, jnz:qdl
+qpl:
+dup, push:255, eq, jnz:qpe              ; reached the sentinel
+push:7650, loadr:2, add, storex           ; out[r2] = digit
+loadr:2, push:1, add, storer:2
+jmp:qpl
+qpe:
+pop
+push:32, push:7650, loadr:2, add, storex  ; out[r2] = space
+loadr:2, push:1, add, storer:2
+notp:
+loadr:0, push:1, add, storer:0
+jmp:outer
+done:
+loadr:2, store:15808
+halt

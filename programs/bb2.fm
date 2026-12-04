@@ -1,0 +1,44 @@
+; Copyright (C) 2026 Ivan Gaydardzhiev
+; Licensed under the GPL-3.0-only
+; bb2.fm: a Turing machine simulated on FFVM, the 2-state busy beaver
+; tape = data cells around address 200, head = r0, state = r1 (0 = A, 1 = B, 2 = halt)
+; A0 -> 1RB   A1 -> 1LB   B0 -> 1LA   B1 -> 1RH
+; after halting the ones on the tape are counted, the answer is 4
+push:200, storer:0
+push:0, storer:1
+loop:
+loadr:1, push:2, eq, jnz:count
+loadr:0, loadx, storer:2
+loadr:1, jnz:sb
+loadr:2, jnz:a1
+push:1, loadr:0, storex
+loadr:0, push:1, add, storer:0
+push:1, storer:1
+jmp:loop
+a1:
+push:1, loadr:0, storex
+loadr:0, push:1, sub, storer:0
+push:1, storer:1
+jmp:loop
+sb:
+loadr:2, jnz:b1
+push:1, loadr:0, storex
+loadr:0, push:1, sub, storer:0
+push:0, storer:1
+jmp:loop
+b1:
+push:1, loadr:0, storex
+loadr:0, push:1, add, storer:0
+push:2, storer:1
+jmp:loop
+count:
+push:0, storer:3
+push:190, storer:4
+cl:
+loadr:4, push:210, lt, jz:cd
+loadr:3, loadr:4, loadx, add, storer:3
+loadr:4, push:1, add, storer:4
+jmp:cl
+cd:
+loadr:3, emit
+halt

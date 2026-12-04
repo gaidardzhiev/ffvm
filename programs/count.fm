@@ -1,0 +1,9 @@
+; Copyright (C) 2026 Ivan Gaydardzhiev
+; Licensed under the GPL-3.0-only
+; count.fm: count down from 5 and emit the last value, which is 0
+push:5
+loop:
+push:1, sub
+dup, jnz:loop
+emit
+halt

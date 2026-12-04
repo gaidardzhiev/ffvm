@@ -4,455 +4,198 @@
 
 G='\033[0;32m'
 R='\033[0;31m'
+Y='\033[0;33m'
 N='\033[0m'
+full="${1}"
+fails=0
 
-[ ! -f ffvm_stage0.sh ] && { printf "ffvm_stage0.sh not found\n"; exit 1; }
-[ ! -f ffvm_stage1 ] && make
-[ ! -f ffvm_stage2 ] && make
-[ ! -f ffvm_stage3 ] && make
-[ ! -f ffvm_stage4 ] && make
-[ ! -f ffvm_stage5 ] && make
-[ ! -f ffvm_stage6 ] && make
-[ ! -f ffvm_stage7 ] && make
-[ ! -f ffvm_stage8 ] && make
-[ ! -f assembler.ffvm ] && { printf "assembler.ffvm not found\n"; exit 1; }
+[ ! -f ffvm ] && make
+[ ! -f assembler.ff ] && { printf "assembler.ff not found\n"; exit 1; }
+[ -z "$(command -v ffmpeg)" ] && { printf "ffmpeg not found\n"; exit 1; }
+
+terr=$(mktemp)
+t1=$(mktemp)
+t2=$(mktemp)
+t3=$(mktemp)
+tmk=$(mktemp)
+trap 'rm -f "${terr}" "${t1}" "${t2}" "${t3}" "${tmk}"' EXIT
 
 fprint() {
 	printf "[%s] Test: %-25s Result: %b\n" "$(date '+%Y-%m-%d %H:%M:%S')" "${1}" "${2}"
 }
 
-ft0() {
-	captured=$(sh ffvm_stage0.sh 10)
-	expected="F(0) = 1
-F(1) = 1
-F(2) = 1
-F(3) = 2
-F(4) = 3
-F(5) = 5
-F(6) = 8
-F(7) = 13
-F(8) = 21
-F(9) = 34"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage0 Fibonacci" "${G}PASSED${N}"
+chk() {
+	[ "${3}" = "${2}" ] && {
+		fprint "${1}" "${G}PASSED${N}"
 		return 0
 	} || {
-		fprint "Stage0 Fibonacci" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 2
+		fprint "${1}" "${R}FAILED${N}"
+		printf "expected:\n%s\ncaptured:\n%s\n\n" "${2}" "${3}"
+		fails=$((fails + 1))
+		return 1
 	}
 }
 
-ft1() {
-	captured=$(./ffvm_stage1 2>&1 | tail -2)
-	expected="65536 pixels checked, 0 errors
-stage 1 complete"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage1 Pixel Memory" "${G}PASSED${N}"
+mach() {
+	captured=$(./ffvm run -m -e "${3}" 2>"${terr}")
+	chk "${1}" "${2}" "${captured}"
+}
+
+prog() {
+	[ "${5}" = "model" ] && captured=$(./ffvm model ${4} -t - "programs/${1}.fm" 2>"${terr}")
+	[ "${5}" = "graph" ] && captured=$(./ffvm run ${4} -t - "programs/${1}.fm" 2>"${terr}")
+	chk "${5} ${1}" "${3}" "${captured}"
+}
+
+asmeq() {
+	./ffvm asm "programs/${1}.fm" "${t1}" 2>"${terr}"
+	./ffvm asm "programs/${1}.ff" "${t2}" 2>"${terr}"
+	./ffvm model -i "programs/${1}.ff" -t "${t3}" assembler.ff 2>"${terr}"
+	cmp -s "${t1}" "${t2}" && cmp -s "${t1}" "${t3}" && {
+		fprint "Assembler ${1}" "${G}PASSED${N}"
 		return 0
 	} || {
-		fprint "Stage1 Pixel Memory" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 3
+		fprint "Assembler ${1}" "${R}FAILED${N}"
+		fails=$((fails + 1))
+		return 1
 	}
 }
 
-ft2a() {
-	captured=$(./ffvm_stage2 "push:3,push:4,add,emit")
-	expected="result: 7"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage2 Add" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage2 Add" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 4
-	}
+trace() {
+	rm -f "${tmk}"
+	captured=$(./ffvm run -o "${tmk}.mkv" "programs/${1}.fm" 2>"${terr}")
+	captured=$(./ffvm verify "${tmk}.mkv" 2>&1)
+	rm -f "${tmk}.mkv"
+	case "${captured}" in
+	*", 0 mismatches, last frame halted")
+		fprint "Video Trace ${1}" "${G}PASSED${N}"
+		;;
+	*)
+		fprint "Video Trace ${1}" "${R}FAILED${N}"
+		printf "%s\n" "${captured}"
+		fails=$((fails + 1))
+		;;
+	esac
 }
 
-ft2b() {
-	captured=$(./ffvm_stage2 "push:10,push:3,sub,emit")
-	expected="result: 7"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage2 Sub" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage2 Sub" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 5
-	}
+while IFS='|' read -r n e p; do
+	mach "${n}" "${e}" "${p}"
+done <<'EOF'
+Machine Add|result: 7|push:3,push:4,add,emit,halt
+Machine Sub|result: 7|push:10,push:3,sub,emit,halt
+Machine Mul|result: 42|push:6,push:7,mul,emit,halt
+Machine Div|result: 5|push:20,push:4,div,emit,halt
+Machine Dup|result: 25|push:5,dup,mul,emit,halt
+Machine Precedence|result: 14|push:2,push:3,push:4,mul,add,emit,halt
+Machine Swap|result: 1|push:1,push:2,swap,sub,emit,halt
+Machine Jmp|result: 1|push:1,jmp:skip,push:99,skip:,emit,halt
+Machine Branch|result: 222|push:2,push:3,gt,jz:l1,push:111,jmp:l2,l1:,push:222,l2:,emit,halt
+Machine Countdown|result: 0|push:5,loop:,push:1,sub,dup,jnz:loop,emit,halt
+Machine Registers|result: 15|push:0,storer:0,push:5,loop:,dup,loadr:0,add,storer:0,push:1,sub,dup,jnz:loop,pop,loadr:0,emit,halt
+Machine Store Load|result: 42|push:42,store:7,load:7,emit,halt
+Machine Storex|result: 99|push:99,push:5,storex,load:5,emit,halt
+Machine Loadx|result: 77|push:77,store:9,push:9,loadx,emit,halt
+Machine Overwrite|result: 2|push:1,store:3,push:2,store:3,load:3,emit,halt
+Machine Heap Sum|result: 6|push:0,storer:0,w:,loadr:0,push:1,add,loadr:0,storex,loadr:0,push:1,add,storer:0,loadr:0,push:3,lt,jnz:w,push:0,loadx,push:1,loadx,add,push:2,loadx,add,emit,halt
+Machine Probe|result: 9|push:9,probe,halt
+Machine Probe Resume|result: 7|push:3,probe,push:4,add,emit,halt
+Machine Wide Values|result: 800|push:300,push:500,add,emit,halt
+Machine 16 Bit|result: 40000|push:40000,store:15000,load:15000,emit,halt
+Machine Far Data|result: 321|push:321,push:15800,storex,push:15800,loadx,emit,halt
+EOF
+
+printf "hello" > "${t1}"
+echo_out=$(./ffvm run -i "${t1}" -t - programs/echo.fm 2>"${terr}")
+chk "Tape Echo" "hello" "${echo_out}"
+
+for p in count sum hello fib primes collatz gcd bb2 rule110 rev echo bf; do
+	asmeq "${p}"
+done
+
+for p in count bb2 gcd; do
+	trace "${p}"
+done
+
+h='Hello from inside a video!'
+f='0 1 1 2 3 5 8 13 21 34 55 89 '
+q='2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97 '
+r='.......................#
+......................##
+.....................###
+....................##.#
+...................#####
+..................##...#
+.................###..##
+................##.#.###
+...............#######.#
+..............##.....###
+.............###....##.#
+............##.#...#####'
+hello_bf='Hello World!'
+
+for e in model graph; do
+	[ "${e}" = "graph" ] && [ "${full}" != "full" ] && continue
+	prog count "" "" "" "${e}"
+	prog sum "" "" "" "${e}"
+	prog hello "" "${h}" "" "${e}"
+	prog fib "" "${f}" "" "${e}"
+	prog primes "" "${q}" "" "${e}"
+	prog collatz "" "111 " "" "${e}"
+	prog gcd "" "21 " "" "${e}"
+	prog rule110 "" "${r}" "" "${e}"
+done
+
+for e in model graph; do
+	[ "${e}" = "graph" ] && [ "${full}" != "full" ] && continue
+	eng=model
+	[ "${e}" = "graph" ] && eng=run
+	captured=$(./ffvm ${eng} -i programs/rev.txt -t - programs/rev.fm 2>"${terr}")
+	chk "${e} rev" "
+etelpmoc gniruT" "${captured}"
+	captured=$(./ffvm ${eng} -i programs/hi.b -t - programs/bf.fm 2>"${terr}")
+	chk "${e} bf hi" "Hi" "${captured}"
+	captured=$(./ffvm ${eng} -i programs/hello.b -t - programs/bf.fm 2>"${terr}")
+	chk "${e} bf hello" "${hello_bf}" "${captured}"
+done
+
+captured=$(./ffvm model programs/bb2.fm 2>"${terr}")
+chk "model bb2" "result: 4" "${captured}"
+captured=$(./ffvm run programs/bb2.fm 2>"${terr}")
+chk "graph bb2" "result: 4" "${captured}"
+captured=$(./ffvm run programs/count.fm 2>"${terr}")
+chk "graph count" "result: 0" "${captured}"
+captured=$(./ffvm run programs/sum.fm 2>"${terr}")
+chk "graph sum" "result: 55" "${captured}"
+captured=$(./ffvm run -t - programs/hello.fm 2>"${terr}")
+chk "graph hello" "${h}" "${captured}"
+captured=$(./ffvm run -t - programs/gcd.fm 2>"${terr}")
+chk "graph gcd" "21 " "${captured}"
+captured=$(./ffvm run -t - programs/fib.fm 2>"${terr}")
+chk "graph fib" "${f}" "${captured}"
+
+printf 'p300jA:Aeh' > "${t1}"
+./ffvm asm "${t1}" "${t2}" 2>"${terr}"
+./ffvm run -i "${t1}" -t "${t3}" assembler.ff 2>"${terr}"
+cmp -s "${t2}" "${t3}" && fprint "Selfhost Wide Operand" "${G}PASSED${N}" || {
+	fprint "Selfhost Wide Operand" "${R}FAILED${N}"
+	fails=$((fails + 1))
 }
 
-ft2c() {
-	captured=$(./ffvm_stage2 "push:6,push:7,mul,emit")
-	expected="result: 42"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage2 Mul" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage2 Mul" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 6
-	}
+./ffvm asm assembler.ff "${t2}" 2>"${terr}"
+./ffvm model -i assembler.ff -t "${t3}" assembler.ff 2>"${terr}"
+cmp -s "${t2}" "${t3}" && fprint "Selfhost Own Source (model)" "${G}PASSED${N}" || {
+	fprint "Selfhost Own Source (model)" "${R}FAILED${N}"
+	fails=$((fails + 1))
 }
 
-ft2d() {
-	captured=$(./ffvm_stage2 "push:20,push:4,div,emit")
-	expected="result: 5"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage2 Div" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage2 Div" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 7
+[ "${full}" = "full" ] && {
+	./ffvm run -i assembler.ff -t "${t3}" assembler.ff 2>"${terr}"
+	cmp -s "${t2}" "${t3}" && fprint "Selfhost Own Source" "${G}PASSED${N}" || {
+		fprint "Selfhost Own Source" "${R}FAILED${N}"
+		fails=$((fails + 1))
 	}
-}
+} || fprint "Selfhost Own Source" "${Y}SKIPPED${N} (make selfhost)"
 
-ft2e() {
-	captured=$(./ffvm_stage2 "push:5,dup,mul,emit")
-	expected="result: 25"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage2 Dup" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage2 Dup" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 8
-	}
-}
-
-ft2f() {
-	captured=$(./ffvm_stage2 "push:2,push:3,push:4,mul,add,emit")
-	expected="result: 14"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage2 Compound" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage2 Compound" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 9
-	}
-}
-
-ft2g() {
-	captured=$(./ffvm_stage2 "push:1,push:2,swap,sub,emit")
-	expected="result: 1"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage2 Swap" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage2 Swap" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 10
-	}
-}
-
-ft3a() {
-	captured=$(./ffvm_stage3 "push:3,push:4,add,emit,halt")
-	expected="result: 7"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage3 Fetch" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage3 Fetch" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 11
-	}
-}
-
-ft3b() {
-	captured=$(./ffvm_stage3 "push:1,jmp:skip,push:99,skip:,emit,halt")
-	expected="result: 1"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage3 Jump" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage3 Jump" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 12
-	}
-}
-
-ft3c() {
-	captured=$(./ffvm_stage3 "push:2,push:3,gt,jz:l1,push:111,jmp:l2,l1:,push:222,l2:,emit,halt")
-	expected="result: 222"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage3 Branch" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage3 Branch" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 13
-	}
-}
-
-ft3d() {
-	captured=$(./ffvm_stage3 "push:5,loop:,push:1,sub,dup,jnz:loop,emit,halt")
-	expected="result: 0"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage3 Loop" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage3 Loop" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 14
-	}
-}
-
-ft3e() {
-	captured=$(./ffvm_stage3 "push:0,storer:0,push:5,loop:,dup,loadr:0,add,storer:0,push:1,sub,dup,jnz:loop,pop,loadr:0,emit,halt")
-	expected="result: 15"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage3 Accumulator" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage3 Accumulator" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 15
-	}
-}
-
-ft4a() {
-	captured=$(./ffvm_stage4 "push:42,store:7,load:7,emit,halt")
-	expected="result: 42"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage4 Store" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage4 Store" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 16
-	}
-}
-
-ft4b() {
-	captured=$(./ffvm_stage4 "push:99,push:5,storex,load:5,emit,halt")
-	expected="result: 99"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage4 Storex" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage4 Storex" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 17
-	}
-}
-
-ft4c() {
-	captured=$(./ffvm_stage4 "push:77,store:9,push:9,loadx,emit,halt")
-	expected="result: 77"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage4 Loadx" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage4 Loadx" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 18
-	}
-}
-
-ft4d() {
-	captured=$(./ffvm_stage4 "push:1,store:3,push:2,store:3,load:3,emit,halt")
-	expected="result: 2"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage4 Overwrite" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage4 Overwrite" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 19
-	}
-}
-
-ft4e() {
-	captured=$(./ffvm_stage4 "push:0,storer:0,w:,loadr:0,push:1,add,loadr:0,storex,loadr:0,push:1,add,storer:0,loadr:0,push:3,lt,jnz:w,push:0,loadx,push:1,loadx,add,push:2,loadx,add,emit,halt")
-	expected="result: 6"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage4 Memory Loop" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage4 Memory Loop" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 20
-	}
-}
-
-ft5a() {
-	captured=$(./ffvm_stage5 "push:9,probe,halt")
-	expected="result: 9"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage5 Probe Peek" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage5 Probe Peek" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 21
-	}
-}
-
-ft5b() {
-	captured=$(./ffvm_stage5 "push:3,probe,push:4,add,emit,halt")
-	expected="result: 7"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage5 Probe Nondestruct" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage5 Probe Nondestruct" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 22
-	}
-}
-
-ft5c() {
-	captured=$(./ffvm_stage5 "push:0,storer:0,w:,loadr:0,push:1,add,storer:0,loadr:0,probe,loadr:0,push:3,lt,jnz:w,loadr:0,emit,halt")
-	expected="result: 3"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage5 Probe In Loop" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage5 Probe In Loop" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 23
-	}
-}
-
-ft6a() {
-	captured=$(./ffvm_stage6 "push:300,push:500,add,emit,halt")
-	expected="result: 800"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage6 Wide Add" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage6 Wide Add" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 24
-	}
-}
-
-ft6b() {
-	captured=$(./ffvm_stage6 "push:40000,store:15000,load:15000,emit,halt")
-	expected="result: 40000"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage6 High Memory" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage6 High Memory" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 25
-	}
-}
-
-ft6c() {
-	captured=$(./ffvm_stage6 "push:321,push:15800,storex,push:15800,loadx,emit,halt")
-	expected="result: 321"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage6 High Indirect" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage6 High Indirect" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 26
-	}
-}
-
-ft6d() {
-	tin=$(mktemp)
-	tout=$(mktemp)
-	printf 'Hi' > "${tin}"
-	./ffvm_stage6 "push:0,storer:0,loop:,loadr:0,load:15809,lt,jz:done,loadr:0,loadx,push:7650,loadr:0,add,storex,loadr:0,push:1,add,storer:0,jmp:loop,done:,load:15809,store:15808,halt" "${tin}" "${tout}" >/dev/null 2>&1
-	captured=$(cat "${tout}")
-	expected="Hi"
-	rm -f "${tin}" "${tout}"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage6 Tape Echo" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage6 Tape Echo" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 27
-	}
-}
-
-ft7a() {
-	captured=$(./ffvm_stage7 "p300p500+eh")
-	expected="result: 800"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage7 Compact Add" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage7 Compact Add" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 28
-	}
-}
-
-ft7b() {
-	captured=$(./ffvm_stage7 "p40000t5000l5000eh")
-	expected="result: 40000"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage7 Compact Memory" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage7 Compact Memory" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 29
-	}
-}
-
-ft7c() {
-	captured=$(./ffvm_stage7 "p7jEp99:Eeh")
-	expected="result: 7"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage7 Compact Label" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage7 Compact Label" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 30
-	}
-}
-
-ft8a() {
-	tsrc=$(mktemp)
-	tout=$(mktemp)
-	printf 'p5jA:Ah' > "${tsrc}"
-	./ffvm_stage8 -r "${tsrc}" "${tout}" > /dev/null 2>&1
-	captured=$(od -An -tx1 "${tout}" | tr -s ' ' | sed 's/^ //;s/ $//')
-	expected="00 01 00 05 00 10 00 04 00 00"
-	rm -f "${tsrc}" "${tout}"
-	[ "${captured}" = "${expected}" ] && {
-		fprint "Stage8 Reference Bytes" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage8 Reference Bytes" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 31
-	}
-}
-
-ft8b() {
-	tsrc=$(mktemp)
-	tref=$(mktemp)
-	tout=$(mktemp)
-	printf 'p5jA:Ah' > "${tsrc}"
-	./ffvm_stage8 -r "${tsrc}" "${tref}" > /dev/null 2>&1
-	./ffvm_stage8 assembler.ffvm "${tsrc}" "${tout}" > /dev/null 2>&1
-	cmp -s "${tref}" "${tout}"
-	rc="${?}"
-	captured=$(od -An -tx1 "${tout}" | tr -s ' ' | sed 's/^ //;s/ $//')
-	expected=$(od -An -tx1 "${tref}" | tr -s ' ' | sed 's/^ //;s/ $//')
-	rm -f "${tsrc}" "${tref}" "${tout}"
-	[ "${rc}" -eq 0 ] && {
-		fprint "Stage8 Selfhost Fixpoint" "${G}PASSED${N}"
-		return 0
-	} || {
-		fprint "Stage8 Selfhost Fixpoint" "${R}FAILED${N}"
-		printf "expected:\n%s\ncaptured:\n%s\n\n" "${expected}" "${captured}"
-		return 32
-	}
-}
-
-{ ft0 && ft1 && ft2a && ft2b && ft2c && ft2d && ft2e && ft2f && ft2g && ft3a && ft3b && ft3c && ft3d && ft3e && ft4a && ft4b && ft4c && ft4d && ft4e && ft5a && ft5b && ft5c && ft6a && ft6b && ft6c && ft6d && ft7a && ft7b && ft7c && ft8a && ft8b; ret="${?}"; } || exit 1
-
-[ "${ret}" -eq 0 ] 2>/dev/null || printf "%s\n" "${ret}"
+[ "${fails}" -eq 0 ] && exit 0
+printf "%d failed\n" "${fails}"
+exit 1

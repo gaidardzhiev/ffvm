@@ -1,0 +1,12 @@
+; Copyright (C) 2026 Ivan Gaydardzhiev
+; Licensed under the GPL-3.0-only
+; sum.fm: add 1..10 in register 0, emit 55
+push:0, storer:0
+push:10
+loop:
+dup, loadr:0, add, storer:0
+push:1, sub
+dup, jnz:loop
+pop
+loadr:0, emit
+halt

@@ -1,0 +1,80 @@
+; Copyright (C) 2026 Ivan Gaydardzhiev
+; Licensed under the GPL-3.0-only
+; bf.fm: a Brainfuck interpreter, which makes FFVM a universal machine
+; the Brainfuck program is the input tape, its output is the output tape
+; r0 = pc, r1 = data pointer (cells live at 12000 and up), r2 = tape index, r3 = char, r4 = depth
+; cells wrap at 256, ',' is not supported
+push:12000, storer:1
+loop:
+loadr:0, load:15809, lt, jz:done
+loadr:0, loadx, storer:3
+loadr:3, push:43, eq, jnz:plus
+loadr:3, push:45, eq, jnz:minus
+loadr:3, push:62, eq, jnz:right
+loadr:3, push:60, eq, jnz:left
+loadr:3, push:46, eq, jnz:dot
+loadr:3, push:91, eq, jnz:open
+loadr:3, push:93, eq, jnz:close
+jmp:next
+plus:
+loadr:1, loadx, push:1, add
+dup, push:256, eq, jz:p1
+pop, push:0
+p1:
+loadr:1, storex
+jmp:next
+minus:
+loadr:1, loadx
+dup, jz:m0
+push:1, sub
+jmp:m1
+m0:
+pop, push:255
+m1:
+loadr:1, storex
+jmp:next
+right:
+loadr:1, push:1, add, storer:1
+jmp:next
+left:
+loadr:1, push:1, sub, storer:1
+jmp:next
+dot:
+loadr:1, loadx, push:7650, loadr:2, add, storex
+loadr:2, push:1, add, storer:2
+jmp:next
+open:
+loadr:1, loadx, jnz:next
+push:1, storer:4
+oscan:
+loadr:0, push:1, add, storer:0
+loadr:0, load:15809, lt, jz:done
+loadr:0, loadx, storer:3
+loadr:3, push:91, eq, jz:o1
+loadr:4, push:1, add, storer:4
+o1:
+loadr:3, push:93, eq, jz:o2
+loadr:4, push:1, sub, storer:4
+o2:
+loadr:4, jnz:oscan
+jmp:next
+close:
+loadr:1, loadx, jz:next
+push:1, storer:4
+cscan:
+loadr:0, push:1, sub, storer:0
+loadr:0, load:15809, lt, jz:done
+loadr:0, loadx, storer:3
+loadr:3, push:93, eq, jz:c1
+loadr:4, push:1, add, storer:4
+c1:
+loadr:3, push:91, eq, jz:c2
+loadr:4, push:1, sub, storer:4
+c2:
+loadr:4, jnz:cscan
+next:
+loadr:0, push:1, add, storer:0
+jmp:loop
+done:
+loadr:2, store:15808
+halt

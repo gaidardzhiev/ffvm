@@ -1,0 +1,13 @@
+; Copyright (C) 2026 Ivan Gaydardzhiev
+; Licensed under the GPL-3.0-only
+; rev.fm: reverse the input tape onto the output tape
+load:15809, storer:0
+loop:
+loadr:0, jz:done
+loadr:0, push:1, sub, storer:0
+loadr:0, loadx, push:7650, loadr:2, add, storex
+loadr:2, push:1, add, storer:2
+jmp:loop
+done:
+loadr:2, store:15808
+halt

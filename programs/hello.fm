@@ -1,0 +1,32 @@
+; Copyright (C) 2026 Ivan Gaydardzhiev
+; Licensed under the GPL-3.0-only
+; hello.fm: write a string to the output tape, one storex per character
+push:72, push:7650, storex
+push:101, push:7651, storex
+push:108, push:7652, storex
+push:108, push:7653, storex
+push:111, push:7654, storex
+push:32, push:7655, storex
+push:102, push:7656, storex
+push:114, push:7657, storex
+push:111, push:7658, storex
+push:109, push:7659, storex
+push:32, push:7660, storex
+push:105, push:7661, storex
+push:110, push:7662, storex
+push:115, push:7663, storex
+push:105, push:7664, storex
+push:100, push:7665, storex
+push:101, push:7666, storex
+push:32, push:7667, storex
+push:97, push:7668, storex
+push:32, push:7669, storex
+push:118, push:7670, storex
+push:105, push:7671, storex
+push:100, push:7672, storex
+push:101, push:7673, storex
+push:111, push:7674, storex
+push:33, push:7675, storex
+push:10, push:7676, storex
+push:27, store:15808
+halt

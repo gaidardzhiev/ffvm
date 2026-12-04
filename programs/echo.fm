@@ -1,0 +1,12 @@
+; Copyright (C) 2026 Ivan Gaydardzhiev
+; Licensed under the GPL-3.0-only
+; echo.fm: copy the input tape to the output tape
+push:0, storer:0
+loop:
+loadr:0, load:15809, lt, jz:done
+loadr:0, loadx, push:7650, loadr:0, add, storex
+loadr:0, push:1, add, storer:0
+jmp:loop
+done:
+load:15809, store:15808
+halt
