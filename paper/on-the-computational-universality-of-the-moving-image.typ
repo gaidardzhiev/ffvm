@@ -153,7 +153,7 @@ We may now distinguish the order of the images from the rate at which they are d
 
 The record also affords a means of examining the computation. Given two neighbouring images, one may determine the next configuration from the first and compare it with the configuration contained in the second. The examination can be made without knowledge of the configurations preceding the pair. If each pair is consistent with the transition, the record as a whole is a possible succession of configurations of the machine.
 
-A native implementation of the instruction transition is supplied with #ffvm; for this purpose. It is distinct from the filter which performs the recorded computation. The comparison is made on the words assigned to the machine. The results of examining two supplied recordings are given in Table 1. In further one-step experiments, 276 configurations, comprising twelve cases for each of the 23 instructions, were passed to the filter and compared with a numerical reference. Agreement was obtained throughout these cases. The results were unchanged on varying the rate, the filter threads and the order in which the test configurations were supplied. The regression and transition experiments used FFmpeg 7.1.5. The commands, numerical results and conditions of reproduction accompany the paper in the archive `ffvm_research_evidence.tar.gz`.
+A native implementation of the instruction transition is supplied with #ffvm; for this purpose. It is distinct from the filter which performs the recorded computation. The comparison is made on the words assigned to the machine. The results of examining two supplied recordings are given in Table 1. In further one-step experiments, 276 configurations, comprising twelve cases for each of the 23 instructions, were passed to the filter and compared with a numerical reference. Agreement was obtained throughout these cases. The results were unchanged on varying the rate, the filter threads and the order in which the test configurations were supplied. The regression and transition experiments used FFmpeg 7.1.5.
 
 #figure(
   table(columns: (auto, auto, auto, auto), align: (left, right, right, right),
@@ -207,4 +207,14 @@ In the machine described here, there is no need to change the representation in 
 #refs(8)[A. M. Turing, ‘Checking a Large Routine’, #emph[Report of a Conference on High Speed Automatic Calculating Machines], Cambridge, 1949, 67–69. King's College, Cambridge, Turing Digital Archive, AMT/B/8.]
 #refs(9)[R. Pike, D. Presotto, K. Thompson, H. Trickey and P. Winterbottom, ‘The Use of Name Spaces in Plan 9’, #emph[ACM SIGOPS Operating Systems Review], 27(2) (1993), 72–76; first presented in 1992.]
 #refs(10)[R. Pike, D. Presotto, S. Dorward, B. Flandrena, K. Thompson, H. Trickey and P. Winterbottom, ‘Plan 9 from Bell Labs’, #emph[Computing Systems], 8(3) (1995), 221–254.]
+]
+
+#v(1em)
+#align(center)[
+  #text(size: 9pt)[
+    © 2026 Ivan Gaydardzhiev. \
+    Licensed under #link("https://creativecommons.org/licenses/by/4.0/")[
+      Creative Commons Attribution 4.0 International (CC BY 4.0)
+    ].
+  ]
 ]
