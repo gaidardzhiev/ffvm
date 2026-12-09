@@ -4,7 +4,7 @@
 
 A virtual machine whose CPU is an FFmpeg filtergraph. The whole machine state is one 256x256 16-bit grayscale frame, one step of execution is one pass of that frame through a fixed `geq` filter, and the next frame is the next state. Record the frames and you have a video of the computation. Video is Turing complete.
 
-[On the Computational Universality of the Moving Image](paper/on-the-computational-universality-of-the-moving-image.pdf) examines the mathematical and philosophical consequences of the construction. [DOI](https://doi.org/10.5281/zenodo.24998335)
+[On the Computational Universality of the Moving Image](paper/on-the-computational-universality-of-the-moving-image.pdf) examines the mathematical and philosophical consequences of the construction.
 
 See [Notes on FFVM](notes/notes-on-ffvm.pdf) for the architecture and implementation.
 
