@@ -1,4 +1,20 @@
-#set document(title: "On the Computational Universality of the Moving Image: A Virtual Machine in FFmpeg", author: "Ivan Gaydardzhiev")
+#let doi = "10.5281/zenodo.24998335"
+
+#set document(
+  title: "On the Computational Universality of the Moving Image: A Virtual Machine in FFmpeg",
+  author: "Ivan Gaydardzhiev",
+  description: [DOI: #doi],
+  keywords: (
+    "Computational universality",
+    "Theory of computation",
+    "Virtual machines",
+    "Image transformation",
+    "Computational state",
+    "FFmpeg",
+    "FFVM",
+    doi,
+  ),
+)
 #set page(paper: "a4", margin: 28mm, numbering: "1")
 #set text(font: "New Computer Modern", size: 11pt, lang: "en", region: "GB")
 #set par(justify: true, leading: 0.62em, first-line-indent: 1.2em, spacing: 0.65em)
